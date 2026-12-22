@@ -1,2 +1,10 @@
-{:paths ["src"]
- :tasks {}}
+{:paths ["src" "scripts"]
+ :tasks {build-site {:doc  "Build LaTeX.css static site into _site/"
+                     :task (shell "bb" "scripts/build_site.clj")}
+         test-site  {:doc  "Run Babashka tests for the static site generator"
+                     :extra-paths ["bb-test"]
+                     :task (do (require 'clojure.test 'md-to-html-test)
+                               (let [res (clojure.test/run-tests
+                                          'md-to-html-test)]
+                                 (when (pos? (+ (:fail res) (:error res)))
+                                   (System/exit 1))))}}}
