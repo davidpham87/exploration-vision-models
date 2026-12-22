@@ -23,21 +23,13 @@ Modern formats cut file size by 40–70% at equal visual quality.
 
 ### Our Exact Format Rule
 
-```text
-+-----------------------+------------------+----------------------------------+
-| Bucket in Drive       | Format           | Why                              |
-+-----------------------+------------------+----------------------------------+
-| pictures/raw/         | Original / .jxl  | Keep source intact; no double    |
-|                       |                  | lossy compression.               |
-| pictures/datasets/    | .jxl (lossless)  | Zero artifact pollution; or      |
-|                       | or .webp (q=90)  | WebP if fast Pillow load matters.|
-| pictures/styled/      | .avif (q=65) or  | Smallest visual archive; fast to |
-|                       | .webp (q=80)     | share and view in Drive.         |
-| pictures/comparisons/ | .webp (q=82)     | Renders cleanly everywhere.      |
-| Segmentation masks    | .png (8-bit gray)| Exact integer IDs, compresses    |
-|                       |                  | tiny with flat regions.          |
-+-----------------------+------------------+----------------------------------+
-```
+| Bucket in Drive | Format | Why |
+| :--- | :--- | :--- |
+| `pictures/raw/` | Original / `.jxl` | Keep source intact; no double lossy compression. |
+| `pictures/datasets/` | `.jxl` (lossless) or `.webp` (`q=90`) | Zero artifact pollution; WebP loads fast in Pillow. |
+| `pictures/styled/` | `.avif` (`q=65`) or `.webp` (`q=80`) | Smallest visual archive; fast to share and view in Drive. |
+| `pictures/comparisons/` | `.webp` (`q=82`) | Renders cleanly everywhere. |
+| Segmentation masks | `.png` (8-bit gray) | Exact integer IDs; compresses tiny with flat regions. |
 
 *(Note: verify AVIF/JXL thumbnails inside Google Drive web UI before converting
 whole folders; `.webp` displays reliably across Drive previews and Colab.)*
@@ -84,10 +76,11 @@ Saving `2048x2048` outputs burns **16x** more space than `512x512`.
 For galleries and previews, store compact stylized frames and upscale only when
 a user exports or zooms in.
 
-```text
-Store on Drive (512x512 AVIF/WebP) ---> Display / Export
-          |                                   |
-          +--> [Optional 2x/4x SR Model] -----+--> 1024 / 2048 crisp output
+```mermaid
+flowchart LR
+  S["Drive: 512x512 (AVIF / WebP)"] --> D["Display Preview (1x)"]
+  S --> SR["Optional 2x / 4x SR Model"]
+  SR --> E["1024 / 2048 Export Output"]
 ```
 
 ### Lightweight SR Models Worth Testing
@@ -144,19 +137,20 @@ Fix the generator training itself:
 
 ## 6. Recommended Folder Workflow (Google Drive)
 
-```text
-Antigravity/Antigravity Data/exploration-vision-models/  [anyone: reader]
-├── pictures/
-│   ├── raw/           # Immutable source photos (hashed, JXL/WebP/original)
-│   ├── datasets/      # Small curated packs + manifest.json (license, sha256)
-│   ├── styled/        # Compact 512x512 stylized outputs (AVIF/WebP)
-│   └── comparisons/   # 16-image epoch grids & A/B quantization strips
-├── weights/
-│   ├── checkpoints/   # Best/final float32 weights only (no optimizer state)
-│   ├── lora/          # Tiny style adapter packs (1–2 MB each)
-│   ├── litert/        # Exported float32 .tflite/.litert files
-│   └── quantized/     # Final FP16 / INT8 / W8A16 deployable models
-└── docs/              # Learning guide, dataset catalog, storage strategy
+```mermaid
+flowchart TD
+  ROOT["exploration-vision-models (anyone: reader)"]
+  ROOT --> PIC["pictures/"]
+  ROOT --> WGT["weights/"]
+  ROOT --> DOC["docs/ (guides & manifest)"]
+  PIC --> P1["raw/ (immutable, hashed)"]
+  PIC --> P2["datasets/ (packs + manifest.json)"]
+  PIC --> P3["styled/ (512x512 AVIF/WebP)"]
+  PIC --> P4["comparisons/ (16-image grids)"]
+  WGT --> W1["checkpoints/ (best/final fp32)"]
+  WGT --> W2["lora/ (1-2 MB adapters)"]
+  WGT --> W3["litert/ (float32 .tflite/.litert)"]
+  WGT --> W4["quantized/ (FP16/INT8/W8A16)"]
 ```
 
 ---

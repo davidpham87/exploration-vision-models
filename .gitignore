@@ -16,3 +16,5 @@ pom.xml.asc
 .lsp/
 _site/
 
+__pycache__/
+*.pyc
