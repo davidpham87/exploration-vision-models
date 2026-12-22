@@ -46,6 +46,11 @@
 (defn- apply-inline-tags
   [escaped]
   (-> escaped
+      (str/replace #"!\[([^\]]*)\]\(([^)]+)\)"
+                   (fn [[_ alt src]]
+                     (format (str "<img src=\"%s\" alt=\"%s\" "
+                                  "loading=\"lazy\" decoding=\"async\">")
+                             src alt)))
       (str/replace #"\[([^\]]+)\]\(([^)]+)\)"
                    (fn [[_ label href]]
                      (format "<a href=\"%s\">%s</a>"
@@ -197,13 +202,18 @@
 
 (defn- render-code
   [{:keys [lang body]}]
-  (let [lbl (if (= lang "text") "ASCII diagram" (str lang " code"))
-        cls (if (str/blank? lang)
-              ""
-              (format " class=\"language-%s\"" (escape-html lang)))]
-    (format (str "<pre role=\"region\" aria-label=\"%s\" "
-                 "tabindex=\"0\"><code%s>%s</code></pre>")
-            (escape-html lbl) cls (escape-html body))))
+  (if (= lang "mermaid")
+    (format (str "<div class=\"mermaid-wrap\" role=\"region\" "
+                 "aria-label=\"Diagram\" tabindex=\"0\">"
+                 "<pre class=\"mermaid\">%s</pre></div>")
+            (escape-html body))
+    (let [lbl (if (= lang "text") "ASCII diagram" (str lang " code"))
+          cls (if (str/blank? lang)
+                ""
+                (format " class=\"language-%s\"" (escape-html lang)))]
+      (format (str "<pre role=\"region\" aria-label=\"%s\" "
+                   "tabindex=\"0\"><code%s>%s</code></pre>")
+              (escape-html lbl) cls (escape-html body)))))
 
 (defn- render-heading
   [{:keys [level text]}]
@@ -211,12 +221,21 @@
     (format "<h%d id=\"%s\"%s>%s</h%d>"
             level (slugify text) tab (render-inline text) level)))
 
+(defn- render-paragraph
+  [text]
+  (if-let [[_ alt src] (re-matches #"!\[([^\]]*)\]\(([^)]+)\)" text)]
+    (format (str "<figure class=\"media-figure\">"
+                 "<img src=\"%s\" alt=\"%s\" loading=\"lazy\" "
+                 "decoding=\"async\"><figcaption>%s</figcaption></figure>")
+            (escape-html src) (escape-html alt) (escape-html alt))
+    (str "<p>" (render-inline text) "</p>")))
+
 (defn- render-block
   [block tbl-idx]
   (case (:type block)
     :hr "<hr>"
     :h (render-heading block)
-    :p (str "<p>" (render-inline (:text block)) "</p>")
+    :p (render-paragraph (:text block))
     :math (str "<div class=\"math-display\">$$\n"
                (escape-html (:body block)) "\n$$</div>")
     :code (render-code block)

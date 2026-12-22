@@ -118,6 +118,41 @@ pre[role="region"] {
   }
 }
 
+.mermaid-wrap {
+  margin-block: 1.5rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 4px;
+}
+
+.mermaid-wrap pre.mermaid {
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+}
+
+.media-figure {
+  margin-block: 1.5rem;
+  text-align: center;
+}
+
+.media-figure img {
+  max-inline-size: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 4px;
+}
+
+.media-figure figcaption {
+  margin-block-start: 0.5rem;
+  font-size: 0.88rem;
+  font-style: italic;
+}
+
 @media (forced-colors: active) {
   .site-nav-list a[aria-current="page"] {
     border-block-end-color: Highlight;

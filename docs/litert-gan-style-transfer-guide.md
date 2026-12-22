@@ -18,31 +18,27 @@ It also covers object boxes, masks, and tags for smart filters.
 
 Before you write code, picture the whole system on one screen.
 
-```text
-+----------------------------------------------------------------------+
-|                    TRAINING (Colab T4 / GPU)                         |
-|  Content + Style Images --> Small Generator (GAN / NST) + Losses     |
-|           |                        |                                 |
-|           v                        v                                 |
-|   Optional LoRA Pack      Full Float32 Checkpoint (.pt / SavedModel) |
-|    (merged at export)              |                                 |
-+------------------------------------+---------------------------------+
-                                     |
-                                     v
-+----------------------------------------------------------------------+
-|                   EXPORT & COMPRESSION (CPU / Colab)                 |
-|  1. Merge LoRA deltas into base weights (zero runtime cost).         |
-|  2. Convert to float32 LiteRT (.tflite) with litert-torch.           |
-|  3. Calibrate + quantize with litert-quantizer (FP16 or INT8).       |
-+------------------------------------+---------------------------------+
-                                     |
-                                     v
-+----------------------------------------------------------------------+
-|                    ON-DEVICE INFERENCE (LiteRT)                      |
-|  Camera Frame --> [Box / Mask / Tag] --+                             |
-|       |                                v                             |
-|       +--> Tiny GAN (GPU / NPU) --> Blend by Mask --> Output Image   |
-+----------------------------------------------------------------------+
+```mermaid
+flowchart TD
+  subgraph train["1. Training (Colab T4 / GPU)"]
+    data["Content + Style Images"] --> gen["Small Generator (GAN / NST) + Losses"]
+    gen --> ckpt["Float32 Checkpoint (.pt)"]
+    data --> lora["Optional LoRA Adapter"]
+  end
+  subgraph export["2. Export & Compression"]
+    lora --> merge["Merge LoRA into Base Weights"]
+    ckpt --> merge
+    merge --> conv["Convert to Float32 LiteRT (litert-torch)"]
+    conv --> quant["Calibrate & Quantize (litert-quantizer)"]
+  end
+  subgraph phone["3. On-Device Inference (LiteRT)"]
+    cam["Camera Frame"] --> mask["Box / Mask / Tag"]
+    cam --> run["Tiny GAN (GPU / NPU)"]
+    mask --> blend["Feathered Alpha Blend"]
+    run --> blend
+    blend --> out["Styled Output Image"]
+  end
+  quant --> run
 ```
 
 Notice the rule of three: train big enough, shrink ruthlessly, blend smartly.
@@ -115,12 +111,16 @@ Here, $A$ has shape $r \times k$ and $B$ has shape $d \times r$.
 Pick a small rank like $r = 4$, $8$, or $16$.
 You cut trainable parameters by 90% or more.
 
-```text
-+--------------------+         +--------+
-|  Frozen Base W     |   +     | B x A  |   ==>   Merged Weight W'
-|  (large, shared)   |         | (tiny) |         (zero extra latency!)
-+--------------------+         +--------+
+```mermaid
+flowchart LR
+  W["Frozen Base W (large, shared)"] --> ADD(("+"))
+  B["LoRA B (d x r)"] --> MUL["(a/r) * B A"]
+  A["LoRA A (r x k)"] --> MUL
+  MUL --> ADD
+  ADD --> WP["Merged W' (zero extra latency)"]
 ```
+
+![3D animation of LoRA low-rank factors B and A merging into the frozen base weight matrix W with zero extra runtime latency](assets/gifs/lora_low_rank_3d.gif)
 
 ### How to Use LoRA With Small Style GANs
 
@@ -166,6 +166,8 @@ Style transfer hates aggressive quantization on **color ramps**.
 Skies and cheeks turn into contour maps if activations clip to INT8.
 Try **FP16 on GPU first**.
 Move to **INT8 or W8A16** only when NPU speed or APK size forces you.
+
+![3D rotating activation surface stepping from smooth FP32 through INT8, 5-bit, and extreme 3-bit quantization to illustrate color-ramp banding](assets/gifs/quantization_3d.gif)
 
 ### Use the Modern Two-Step LiteRT Workflow
 
@@ -247,17 +249,20 @@ Smart filters detect *what* is in the photo first, then apply style selectively.
 
 ### How to Compose Them With Your Style GAN
 
-```text
-Input Photo (512x512)
-       |
-       +---> [Tagging Model]   --> "portrait, sunset" --> Pick style LoRA
-       |
-       +---> [Segmenter Mask]  --> Person=1.0, Bg=0.0 (feather edges!)
-       |
-       +---> [Tiny Style GAN]  --> Full Stylized Image
-                                          |
-       Output = mask * original + (1 - mask) * stylized   (smooth alpha blend)
+```mermaid
+flowchart LR
+  IN["Input Photo (512x512)"] --> TAG["Tagging Model (portrait, sunset)"]
+  IN --> SEG["Segmenter Mask (person=1, bg=0)"]
+  IN --> GAN["Tiny Style GAN (full stylized frame)"]
+  TAG --> PICK["Pick Style LoRA"]
+  PICK --> GAN
+  SEG --> FEATH["Feather Edges (3-7 px blur)"]
+  FEATH --> BLEND["Alpha Blend: mask * orig + (1 - mask) * style"]
+  GAN --> BLEND
+  IN --> BLEND
 ```
+
+![3D stacked planes showing original photo, feathered Gaussian segmentation mask, and GAN stylized layer merging into one seamless output](assets/gifs/mask_blend_3d.gif)
 
 Three practical tips make the blend look pro:
 

@@ -42,3 +42,12 @@
           out (md/md->html src)]
       (is (str/includes? out "<li>First line second line.</li>"))
       (is (str/includes? out "<li>Next item.</li>")))))
+
+(deftest mermaid-and-figure-test
+  (testing "Renders mermaid fences and standalone images as figures"
+    (let [src "```mermaid\nflowchart LR\n  A[\"In\"] --> B[\"Out\"]\n```\n\n![3D demo](assets/gifs/demo.gif)"
+          out (md/md->html src)]
+      (is (str/includes? out "<pre class=\"mermaid\">"))
+      (is (str/includes? out "A[&quot;In&quot;] --&gt; B[&quot;Out&quot;]"))
+      (is (str/includes? out "<figure class=\"media-figure\">"))
+      (is (str/includes? out "<img src=\"assets/gifs/demo.gif\" alt=\"3D demo\"")))))

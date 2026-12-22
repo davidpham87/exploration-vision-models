@@ -36,6 +36,14 @@
        "[{left:'$$',right:'$$',display:true},"
        "{left:'$',right:'$',display:false}]});\"></script>"))
 
+(def ^:private mermaid-tags
+  (str "<script type=\"module\">"
+       "import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';"
+       "const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;"
+       "mermaid.initialize({startOnLoad:true, theme: dark ? 'dark' : 'neutral',"
+       " fontFamily:'Latin Modern, Georgia, serif'});"
+       "</script>"))
+
 (defn- render-nav
   [active-slug]
   (let [link  (fn [{:keys [slug nav]}]
@@ -50,18 +58,19 @@
          "</ul></nav>")))
 
 (defn- head-html
-  [title math?]
+  [title math? mermaid?]
   (str "<head><meta charset=\"utf-8\">"
        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">"
        "<title>" (md/escape-html title) " | exploration-vision-models</title>"
        "<link rel=\"stylesheet\" href=\"https://unpkg.com/latex.css@1.14.0/style.css\">"
        "<link rel=\"stylesheet\" href=\"assets/site.css\">"
-       (when math? katex-tags) "</head>"))
+       (when math? katex-tags)
+       (when mermaid? mermaid-tags) "</head>"))
 
 (defn- layout
-  [{:keys [slug title body math?]}]
+  [{:keys [slug title body math? mermaid?]}]
   (str "<!DOCTYPE html>\n<html lang=\"en\" class=\"latex-dark-auto\">\n"
-       (head-html title math?) "\n<body>\n"
+       (head-html title math? mermaid?) "\n<body>\n"
        "  <a class=\"skip-link\" href=\"#main-content\">Skip to main content</a>\n"
        "  <header class=\"site-header\">" (render-nav slug) "</header>\n"
        "  <main id=\"main-content\" tabindex=\"-1\"><article>\n"
@@ -102,11 +111,12 @@
 
 (defn- build-doc!
   [out-dir {:keys [slug src]}]
-  (let [raw   (slurp src)
-        html  (layout {:slug  slug
-                       :title (md/extract-title raw slug)
-                       :body  (md/md->html raw)
-                       :math? (str/includes? raw "$")})]
+  (let [raw  (slurp src)
+        html (layout {:slug     slug
+                      :title    (md/extract-title raw slug)
+                      :body     (md/md->html raw)
+                      :math?    (str/includes? raw "$")
+                      :mermaid? (str/includes? raw "```mermaid")})]
     (spit (str (fs/path out-dir (str slug ".html"))) html)
     (str slug ".html")))
 
@@ -114,13 +124,13 @@
   [& [out-arg]]
   (let [out-dir (or out-arg "_site")]
     (fs/delete-tree out-dir)
-    (fs/create-dirs (fs/path out-dir "assets"))
-    (fs/copy "site/assets/site.css" (fs/path out-dir "assets/site.css")
-             {:replace-existing true})
+    (fs/create-dirs out-dir)
+    (fs/copy-tree "site/assets" (fs/path out-dir "assets")
+                  {:replace-existing true})
     (spit (str (fs/path out-dir ".nojekyll")) "")
     (spit (str (fs/path out-dir "index.html"))
           (layout {:slug "index" :title "Home"
-                   :body (index-body) :math? false}))
+                   :body (index-body) :math? false :mermaid? false}))
     (let [built (mapv #(build-doc! out-dir %) (rest pages))]
       (println "Built" (inc (count built)) "pages into" (str out-dir "/"))
       (doseq [p (cons "index.html" built)] (println " -" p)))))
