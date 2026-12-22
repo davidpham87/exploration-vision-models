@@ -1,0 +1,125 @@
+/* Minimal layout and accessibility layer over LaTeX.css v1.14.0 */
+
+.skip-link {
+  position: absolute;
+  inset-block-start: -100%;
+  inset-inline-start: 1rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  background: var(--body-bg-color, #fff);
+  color: var(--body-color, #111);
+  border: 2px solid currentColor;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  inset-block-start: 0.5rem;
+}
+
+.site-header {
+  margin-block-end: 2rem;
+  padding-block-end: 0.75rem;
+  border-block-end: 1px solid var(--table-border-color, currentColor);
+}
+
+.site-nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+.site-nav-list a {
+  display: inline-block;
+  padding-block: 0.25rem;
+  text-decoration: none;
+  border-block-end: 2px solid transparent;
+}
+
+.site-nav-list a:hover,
+.site-nav-list a:focus-visible {
+  border-block-end-color: currentColor;
+}
+
+.site-nav-list a[aria-current="page"] {
+  font-weight: 700;
+  border-block-end: 2px solid currentColor;
+}
+
+:where(a, button, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--link-focus-outline, currentColor);
+  outline-offset: 2px;
+}
+
+.site-title {
+  text-align: center;
+  margin-block-start: 0.5rem;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  margin-block: 1.5rem;
+  container-type: inline-size;
+}
+
+.table-wrapper table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table-wrapper th,
+.table-wrapper td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.45rem 0.6rem;
+}
+
+pre[role="region"] {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  padding: 0.9rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.math-display {
+  overflow-x: auto;
+  margin-block: 1rem;
+  text-align: center;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.site-footer {
+  margin-block-start: 3rem;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .site-nav-list a {
+    min-block-size: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (forced-colors: active) {
+  .site-nav-list a[aria-current="page"] {
+    border-block-end-color: Highlight;
+  }
+}
