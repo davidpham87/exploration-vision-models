@@ -23,7 +23,11 @@
    {:slug "storage-sr-deblur-strategy"
     :nav  "Storage & SR"
     :src  "docs/storage-sr-deblur-strategy.md"
-    :desc "AVIF/JXL/WebP formats, super-resolution upscaling, and deblurring."}])
+    :desc "AVIF/JXL/WebP formats, super-resolution upscaling, and deblurring."}
+   {:slug "comicspap-litert-gan-plan"
+    :nav  "ComicsPAP Plan"
+    :src  "docs/comicspap-litert-gan-plan.md"
+    :desc "Bubble-free comic panel cropping and LiteRT GAN training plan."}])
 
 (def ^:private katex-tags
   (str "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/"
