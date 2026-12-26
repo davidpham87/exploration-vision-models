@@ -110,20 +110,18 @@ def _write_pair_tar(
 def _run_lcm_batch(
     pipe: Any, style: Dict[str, str], s_chunk: Sequence[Image.Image],
     c_chunk: Sequence[Image.Image], seed: int,
+    strength: float = 0.90, cnet_scale: float = 0.52,
+    steps: int = 8, guidance: float = 2.2,
 ) -> List[Image.Image]:
-    """Run one 8-step LCM + ControlNet Canny batch (~7 effective steps)."""
+    """Run one LCM + ControlNet Canny img2img batch."""
     import torch
     gen = torch.Generator(device="cuda").manual_seed(seed)
     raw = pipe(
         prompt=[style["prompt"]] * len(s_chunk),
         negative_prompt=[NEG_PROMPT] * len(s_chunk),
-        image=list(s_chunk),
-        control_image=list(c_chunk),
-        strength=0.90,
-        controlnet_conditioning_scale=0.52,
-        num_inference_steps=8,
-        guidance_scale=2.2,
-        generator=gen,
+        image=list(s_chunk), control_image=list(c_chunk),
+        strength=strength, controlnet_conditioning_scale=cnet_scale,
+        num_inference_steps=steps, guidance_scale=guidance, generator=gen,
     ).images
     return [_postprocess_style(im, style["name"]) for im in raw]
 
@@ -131,18 +129,19 @@ def _run_lcm_batch(
 def _generate_one_style(
     pipe: Any, style: Dict[str, str], src_blobs: Sequence[bytes],
     out_tar: Path, img_size: int, batch_size: int, seed: int,
+    lcm_cfg: Dict[str, float] | None = None,
 ) -> None:
     """Generate aligned comic targets for one style prompt and write tar."""
-    src_pils = [
-        ImageOps.fit(Image.open(io.BytesIO(b)).convert("RGB"),
-                     (img_size, img_size), Image.Resampling.LANCZOS)
-        for b in src_blobs
-    ]
+    cfg = lcm_cfg or {}
+    kw = {"strength": float(cfg.get("strength", 0.90)), "cnet_scale": float(cfg.get("cnet_scale", 0.52)),
+          "steps": int(cfg.get("steps", 8)), "guidance": float(cfg.get("guidance", 2.2))}
+    src_pils = [ImageOps.fit(Image.open(io.BytesIO(b)).convert("RGB"),
+                             (img_size, img_size), Image.Resampling.LANCZOS) for b in src_blobs]
     ctrl_pils = [pil_canny_control(im, img_size) for im in src_pils]
     tgt_pils: List[Image.Image] = []
     for start in range(0, len(src_pils), batch_size):
-        s_ch, c_ch = src_pils[start:start + batch_size], ctrl_pils[start:start + batch_size]
-        tgt_pils.extend(_run_lcm_batch(pipe, style, s_ch, c_ch, seed + start))
+        tgt_pils.extend(_run_lcm_batch(pipe, style, src_pils[start:start + batch_size],
+                                       ctrl_pils[start:start + batch_size], seed + start, **kw))
     _write_pair_tar(out_tar, [_to_webp(im) for im in src_pils], tgt_pils)
 
 
@@ -175,18 +174,19 @@ def _sync_pair_tar(tar_p: Path, gcs_out: str) -> None:
 def generate_shared_pairs(
     content_blobs: Sequence[bytes], out_dir: Path, n_pairs: int = 256,
     img_size: int = 512, batch_size: int = 4, seed: int = 42,
-    gcs_out: str = "",
+    gcs_out: str = "", style_specs: Sequence[Dict[str, str]] | None = None,
+    lcm_cfg: Dict[str, float] | None = None,
 ) -> Dict[str, Path]:
-    """Generate and cache aligned teacher pairs for all 4 styles once."""
-    chosen = list(content_blobs[:n_pairs])
+    """Generate and cache aligned teacher pairs for all styles once."""
+    specs, chosen = tuple(style_specs) if style_specs is not None else STYLE_SPECS, list(content_blobs[:n_pairs])
     paths: Dict[str, Path] = {}
-    missing = [s for s in STYLE_SPECS if not (out_dir / f"{s['name']}.tar").exists()]
+    missing = [s for s in specs if not (out_dir / f"{s['name']}.tar").exists()]
     pipe = _load_lcm_controlnet_pipe() if missing else None
-    for s in STYLE_SPECS:
+    for s in specs:
         tar_p = out_dir / f"{s['name']}.tar"
         if not tar_p.exists():
             print(f"[teacher] generating {len(chosen)} pairs for {s['name']}", flush=True)
-            _generate_one_style(pipe, s, chosen, tar_p, img_size, batch_size, seed)
+            _generate_one_style(pipe, s, chosen, tar_p, img_size, batch_size, seed, lcm_cfg)
             _sync_pair_tar(tar_p, gcs_out)
         paths[s["name"]] = tar_p
     del pipe

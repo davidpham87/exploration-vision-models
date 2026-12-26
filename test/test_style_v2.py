@@ -23,6 +23,7 @@ class V2StaticLimitsTests(unittest.TestCase):
         "teacher_pairs_v2.py",
         "eval_v2_tracks.py",
         "run_v2_tracks.py",
+        "run_v4_film.py",
     )
 
     def test_file_and_function_limits(self) -> None:
