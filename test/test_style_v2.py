@@ -24,6 +24,7 @@ class V2StaticLimitsTests(unittest.TestCase):
         "eval_v2_tracks.py",
         "run_v2_tracks.py",
         "run_v4_film.py",
+        "run_v5_film.py",
     )
 
     def test_file_and_function_limits(self) -> None:
@@ -48,7 +49,7 @@ class V2StaticLimitsTests(unittest.TestCase):
 
 @unittest.skipUnless(HAS_TORCH, "torch not installed in local sandbox")
 class V2TorchTests(unittest.TestCase):
-    """Verify FiLM blending, TIES/linear merges, and loss finiteness."""
+    """Verify FiLM blending, residual skip, TIES/linear merges, and finiteness."""
 
     def test_film_endpoints_and_blend(self) -> None:
         import torch
@@ -63,6 +64,17 @@ class V2TorchTests(unittest.TestCase):
         self.assertEqual(y0.shape, x.shape)
         self.assertTrue(torch.isfinite(y0).all())
         self.assertTrue(torch.isfinite(y1).all())
+
+    def test_residual_skip_identity(self) -> None:
+        import torch
+        import style_backbone_v2 as sb
+
+        m = sb.StyleGenV2(base_ch=16, n_blocks=2, n_styles=4, residual=True).eval()
+        x = torch.rand(2, 3, 64, 64) * 2.0 - 1.0
+        w = torch.tensor([[1.0, 0.0, 0.0, 0.0]] * 2)
+        with torch.no_grad():
+            y = m(x, w)
+        self.assertTrue(torch.allclose(y, x, atol=1e-5))
 
     def test_linear_and_ties_merge_identity(self) -> None:
         import torch

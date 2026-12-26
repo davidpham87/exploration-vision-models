@@ -102,24 +102,23 @@ class StyleGenV2(nn.Module):
     """LiteRT-friendly generator with GroupNorm, stem skip, and FiLM option."""
 
     def __init__(
-        self, base_ch: int = 48, n_blocks: int = 5, n_styles: int = 0
+        self, base_ch: int = 48, n_blocks: int = 5,
+        n_styles: int = 0, residual: bool = False,
     ) -> None:
         super().__init__()
-        self.n_styles = n_styles
+        self.n_styles, self.residual = n_styles, residual
         c1, c2, c3 = base_ch, base_ch * 2, base_ch * 4
         self.stem_conv = nn.Conv2d(3, c1, 7, padding=3, padding_mode="reflect")
-        self.stem_norm = _make_norm(c1)
-        self.stem_film = FiLM2d(n_styles, c1) if n_styles > 0 else None
-        self.down1_conv = DepthwiseSepConv(c1, c2, stride=2)
-        self.down1_norm = _make_norm(c2)
-        self.down2_conv = DepthwiseSepConv(c2, c3, stride=2)
-        self.down2_norm = _make_norm(c3)
-        self.blocks = nn.ModuleList(
-            [ResBlockV2(c3, n_styles=n_styles) for _ in range(n_blocks)]
-        )
+        self.stem_norm, self.stem_film = _make_norm(c1), (FiLM2d(n_styles, c1) if n_styles > 0 else None)
+        self.down1_conv, self.down1_norm = DepthwiseSepConv(c1, c2, stride=2), _make_norm(c2)
+        self.down2_conv, self.down2_norm = DepthwiseSepConv(c2, c3, stride=2), _make_norm(c3)
+        self.blocks = nn.ModuleList([ResBlockV2(c3, n_styles=n_styles) for _ in range(n_blocks)])
         self.up1 = UpBlockV2(c3, c2, c2, n_styles=n_styles)
         self.up2 = UpBlockV2(c2, c1, c1, n_styles=n_styles)
         self.head = nn.Conv2d(c1, 3, 7, padding=3, padding_mode="reflect")
+        if residual:
+            nn.init.zeros_(self.head.weight)
+            nn.init.zeros_(self.head.bias)
 
     def _encode(
         self, x: torch.Tensor, sw: torch.Tensor | None
@@ -140,7 +139,10 @@ class StyleGenV2(nn.Module):
         for blk in self.blocks:
             h = blk(h, sw)
         h = self.up2(self.up1(h, d1, sw), s, sw)
-        return torch.tanh(self.head(h))
+        delta = torch.tanh(self.head(h))
+        if self.residual:
+            return (x + 1.5 * delta).clamp(-1.0, 1.0)
+        return delta
 
 
 class SpectralPatchD(nn.Module):
