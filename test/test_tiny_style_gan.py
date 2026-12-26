@@ -37,6 +37,12 @@ class StaticLimitsTests(unittest.TestCase):
                         n_lines, 20, f"{name}:{node.name} is {n_lines}L"
                     )
 
+    def test_build_calibration_payload(self) -> None:
+        import export_litert as el
+
+        payload = el.build_calibration_payload("serving_default", "args_0", [1, 2])
+        self.assertEqual(payload, {"serving_default": [{"args_0": 1}, {"args_0": 2}]})
+
 
 @unittest.skipUnless(HAS_TORCH, "torch not installed in local sandbox")
 class TorchGanAndLoraTests(unittest.TestCase):

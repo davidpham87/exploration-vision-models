@@ -64,12 +64,12 @@ def export_fp32_litert(
 
 
 def _quantize_fp16(fp32_path: Path, out_path: Path) -> Dict[str, Any]:
-    """Quantize a float32 .tflite model to FP16 via litert_quantizer."""
+    """Quantize a float32 .tflite model to dynamic W8/AFP32 via litert_quantizer."""
     try:
         from litert_quantizer import Quantizer, recipe
         qt = Quantizer(str(fp32_path))
         qt.load_quantization_recipe(recipe.dynamic_wi8_afp32())
-        qt.quantize().export_model(str(out_path))
+        qt.quantize().export_model(str(out_path), overwrite=True)
         return {"status": "ok", "path": str(out_path),
                 "bytes": out_path.stat().st_size}
     except Exception as exc:
@@ -84,12 +84,30 @@ def _quantize_fp16_direct(fp32_path: Path, out_path: Path) -> Dict[str, Any]:
         rec_fn = getattr(lq.recipe, "fp16", None)
         if rec_fn is not None:
             qt.load_quantization_recipe(rec_fn())
-            qt.quantize().export_model(str(out_path))
+            qt.quantize().export_model(str(out_path), overwrite=True)
             return {"status": "ok", "mode": "fp16", "path": str(out_path),
                     "bytes": out_path.stat().st_size}
         return _quantize_fp16(fp32_path, out_path)
     except Exception as exc:
         return {"status": "skipped", "error": str(exc)[:180]}
+
+
+def _signature_input_key(fp32_path: Path) -> tuple[str, str]:
+    """Return (signature_key, input_key) from a LiteRT flatbuffer."""
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+        sigs = Interpreter(model_path=str(fp32_path)).get_signature_list()
+        sig_key = "serving_default" if "serving_default" in sigs else next(iter(sigs))
+        return sig_key, sigs[sig_key]["inputs"][0]
+    except Exception:
+        return "serving_default", "args_0"
+
+
+def build_calibration_payload(
+    sig_key: str, input_key: str, calib_samples: Sequence[Any]
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Build the {signature_key: [{input_key: tensor}, ...]} calibration dict."""
+    return {sig_key: [{input_key: x} for x in calib_samples]}
 
 
 def _quantize_int8(
@@ -102,9 +120,9 @@ def _quantize_int8(
         import litert_quantizer as lq
         qt = lq.Quantizer(str(fp32_path))
         qt.load_quantization_recipe(lq.recipe.static_wi8_ai8())
-        calib_data = [{"serving_default_args_0:0": x} for x in calib_samples]
-        qt.calibrate({"serving_default": calib_data})
-        qt.quantize().export_model(str(out_path))
+        sig_key, in_key = _signature_input_key(fp32_path)
+        calib_res = qt.calibrate(build_calibration_payload(sig_key, in_key, calib_samples))
+        qt.quantize(calib_res).export_model(str(out_path), overwrite=True)
         return {"status": "ok", "mode": "static_int8", "path": str(out_path),
                 "bytes": out_path.stat().st_size}
     except Exception as exc:
